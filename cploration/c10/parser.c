@@ -203,30 +203,31 @@ void parse_C_instruction(char *line, c_instruction *instr)
 	instr->comp = str_to_compid(comp, &a);
 	instr->dest = str_to_destid(dest);
 	instr->a = a;
-
 }
 
 opcode instruction_to_opcode(c_instruction instr)
 {
 	opcode op = 0;
 	op |= (7 << 13);
-	op |= (instr.a    << 12);
+	op |= (instr.a << 12);
 	op |= (instr.comp << 6);
 	op |= (instr.dest << 3);
 	op |= (instr.jump << 0);
 	return op;
 }
 
-void assemble(const char * file_name, instruction* instructions, int num_instructions) {
-	
+void assemble(const char *file_name, instruction *instructions, int num_instructions)
+{
+
 	char hack_name[strlen(file_name) + strlen(".hack") + 1];
 	strcpy(hack_name, file_name);
 	strcat(hack_name, ".hack");
 	FILE *fout = fopen(hack_name, "w");
-	if (fout == NULL) {
+	if (fout == NULL)
+	{
 		exit_program(EXIT_CANNOT_OPEN_FILE, hack_name);
 	}
-	int next_add = 16;   
+	int next_add = 16;
 
 	for (int i = 0; i < num_instructions; i++)
 	{
