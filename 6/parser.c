@@ -60,46 +60,33 @@ char *extract_label(const char *line, char *label)
  *
  * returns: nothing
  */
-void parse(FILE *file)
+int parse(FILE *file, instruction *instructions)
 {
-
 	char line[MAX_LINE_LENGTH] = {0};
 	hack_addr addr = 0;
 	unsigned int line_num = 0;
 	unsigned int instr_num = 0;
 	instruction instr;
 	add_predefined_symbols();
+
 	while (fgets(line, sizeof(line), file))
 	{
 		line_num++;
-		if (instr_num > MAX_INSTRUCTIONS)
-		{
-			exit_program(EXIT_TOO_MANY_INSTRUCTIONS, MAX_INSTRUCTIONS + 1);
-		}
 		strip(line);
 		if (*line == '\0')
 			continue;
-		char inst_type;
+
 		if (is_Atype(line))
 		{
-			inst_type = 'A';
-			addr++;
-
 			if (!parse_A_instruction(line, &instr.instr.a))
 			{
 				exit_program(EXIT_INVALID_A_INSTR, line_num, line);
 			}
-			//output should be A: R1 or A:1234
-			if (instr.instr.a.is_addr) {
-    printf("A: %d\n", instr.instr.a.operand.address);
-} else {
-    printf("A: %s\n", instr.instr.a.operand.label);
-}
 			instr.type = ATYPE;
+			addr++;
 		}
 		else if (is_label(line))
 		{
-			inst_type = 'L';
 			extract_label(line, line);
 			if (!isalpha(line[0]))
 			{
@@ -117,7 +104,7 @@ void parse(FILE *file)
 			char tmp_line[MAX_LINE_LENGTH] = {0};
 			strcpy(tmp_line, line);
 			parse_C_instruction(tmp_line, &instr.instr.c);
-			// check errors
+
 			if (instr.instr.c.dest == DEST_INVALID)
 			{
 				exit_program(EXIT_INVALID_C_DEST, line_num, line);
@@ -130,14 +117,18 @@ void parse(FILE *file)
 			{
 				exit_program(EXIT_INVALID_C_JUMP, line_num, line);
 			}
-			inst_type = 'C';
 			instr.type = CTYPE;
 			addr++;
-			printf("C: d=%d, c=%d, j=%d\n", instr.instr.c.dest, instr.instr.c.comp, instr.instr.c.jump);
 		}
-		// printf("%u: %c  %s\n", instr_num, inst_type, line);
+
+		if (instr_num >= MAX_INSTRUCTIONS)
+		{
+			exit_program(EXIT_TOO_MANY_INSTRUCTIONS, MAX_INSTRUCTIONS + 1);
+		}
+		instructions[instr_num] = instr;
 		instr_num++;
 	}
+	return instr_num;
 }
 
 bool is_Atype(const char *line)
@@ -212,5 +203,64 @@ void parse_C_instruction(char *line, c_instruction *instr)
 	instr->comp = str_to_compid(comp, &a);
 	instr->dest = str_to_destid(dest);
 	instr->a = a;
+}
 
+opcode instruction_to_opcode(c_instruction instr)
+{
+	opcode op = 0;
+	op |= (7 << 13);
+	op |= (instr.a << 12);
+	op |= (instr.comp << 6);
+	op |= (instr.dest << 3);
+	op |= (instr.jump << 0);
+	return op;
+}
+
+void assemble(const char *file_name, instruction *instructions, int num_instructions)
+{
+
+	char hack_name[strlen(file_name) + strlen(".hack") + 1];
+	strcpy(hack_name, file_name);
+	strcat(hack_name, ".hack");
+	FILE *fout = fopen(hack_name, "w");
+	if (fout == NULL)
+	{
+		exit_program(EXIT_CANNOT_OPEN_FILE, hack_name);
+	}
+	int next_add = 16;
+
+	for (int i = 0; i < num_instructions; i++)
+	{
+		instruction instr = instructions[i];
+		opcode op = 0;
+		if (instr.type == ATYPE)
+		{
+			if (instr.instr.a.is_addr)
+			{
+				op = instr.instr.a.operand.address;
+			}
+			else
+			{
+				char *label = instr.instr.a.operand.label;
+				Symbol *sym = symtable_find(label);
+				if (sym == NULL)
+				{
+					symtable_insert(label, next_add);
+					op = next_add;
+					next_add++;
+				}
+				else
+				{
+					op = sym->address;
+				}
+				free(label);
+			}
+		}
+		else if (instr.type == CTYPE)
+		{
+			op = instruction_to_opcode(instr.instr.c);
+		}
+		fprintf(fout, "%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c%c\n", OPCODE_TO_BINARY(op));
+	}
+	fclose(fout);
 }
